@@ -951,9 +951,15 @@ class JointSchemaStrategy(ReadStrategy):
         connector = self._connector
         video_io = VideoMediaIO(
             ImageMediaIO(),
-            num_frames=-1,
-            fps=self.VIDEO_FPS,
-            video_backend="clef_omni",
+            **{
+                # Honour the configured video decoder (e.g. --media-io-kwargs
+                # '{"video": {"backend": "torchcodec"}}'); the strategy's own
+                # frame sampling and loader still take precedence.
+                **connector.media_io_kwargs.get("video", {}),
+                "num_frames": -1,
+                "fps": self.VIDEO_FPS,
+                "video_backend": "clef_omni",
+            },
         )
         try:
             images, audio, videos, tracks = await asyncio.gather(
@@ -1166,7 +1172,17 @@ class ClefFlashStrategy(JointSchemaStrategy):
         self, media: Mapping[str, Sequence[str]], cache_salt: str | None
     ) -> MultiModalInput:
         connector = self._connector
-        video_io = VideoMediaIO(ImageMediaIO(), num_frames=-1, fps=self.VIDEO_FPS)
+        video_io = VideoMediaIO(
+            ImageMediaIO(),
+            **{
+                # Honour the configured video decoder (e.g. --media-io-kwargs
+                # '{"video": {"backend": "torchcodec"}}'); the strategy's own
+                # frame sampling still takes precedence.
+                **connector.media_io_kwargs.get("video", {}),
+                "num_frames": -1,
+                "fps": self.VIDEO_FPS,
+            },
+        )
         try:
             images, videos = await asyncio.gather(
                 asyncio.gather(
@@ -1327,10 +1343,16 @@ class D3Strategy(ReadStrategy):
         connector = self._connector
         video_io = VideoMediaIO(
             ImageMediaIO(),
-            num_frames=-1,
-            fps=self.VIDEO_FPS,
-            max_frames=self.VIDEO_MAX_FRAMES,
-            video_backend="qwen3_vl",
+            **{
+                # Honour the configured video decoder (e.g. --media-io-kwargs
+                # '{"video": {"backend": "torchcodec"}}'); the strategy's own
+                # frame sampling and loader still take precedence.
+                **connector.media_io_kwargs.get("video", {}),
+                "num_frames": -1,
+                "fps": self.VIDEO_FPS,
+                "max_frames": self.VIDEO_MAX_FRAMES,
+                "video_backend": "qwen3_vl",
+            },
         )
         try:
             images, videos = await asyncio.gather(
