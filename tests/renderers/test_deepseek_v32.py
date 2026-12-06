@@ -41,6 +41,21 @@ def test_add_generation_prompt_opens_a_new_turn_after_final_assistant():
     )
 
 
+def test_prefix_final_assistant_message_does_not_append_generation_prompt():
+    prompt = render(
+        [
+            {"role": "user", "content": "What is 2+2?"},
+            {"role": "assistant", "content": "The answer is ", "prefix": True},
+        ],
+        thinking=False,
+    )
+
+    assert prompt == (
+        "<｜begin▁of▁sentence｜><｜User｜>What is 2+2?"
+        "<｜Assistant｜></think>The answer is "
+    )
+
+
 def test_continue_final_message_keeps_assistant_message_open():
     prompt = render(
         [

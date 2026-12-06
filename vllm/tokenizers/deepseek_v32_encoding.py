@@ -267,7 +267,8 @@ def render_message(
             ):
                 thinking_part += thinking_end_token
 
-        if not tool_calls and is_prefix:
+        prefix_continuation = not tool_calls and is_prefix
+        if prefix_continuation:
             prompt += summary_content
         elif continue_final_message and index == len(messages) - 1:
             prompt += assistant_msg_wo_eos_template.format(
@@ -281,7 +282,11 @@ def render_message(
                 content=summary_content,
                 tool_calls=tool_calls_content,
             )
-        if add_generation_prompt and index == len(messages) - 1:
+        if (
+            add_generation_prompt
+            and index == len(messages) - 1
+            and not prefix_continuation
+        ):
             prompt += "<｜Assistant｜>"
             prompt += (
                 thinking_start_token
