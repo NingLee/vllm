@@ -26,6 +26,15 @@ def weight_update_active() -> bool:
 def start_reload(model: torch.nn.Module) -> None:
     """Begin a weight update in the configured mode."""
     global _weight_update_active
+    # Reloaded weights land in the same storage, so forget which Hadamard
+    # partitions were already normalized; the finish pass rescales them.
+    # (Layerwise reload bypasses `process_weights_after_loading`, so clearing
+    # there alone would not cover it.)
+    from vllm.model_executor.layers.quantization.compressed_tensors.transform.module import (  # noqa: E501
+        HadamardTransform,
+    )
+
+    HadamardTransform.scaled_data_ptrs.clear()
     if reloads_directly(model):
         begin_direct_reload(model)
     else:

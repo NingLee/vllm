@@ -1825,6 +1825,66 @@ def test_attention_post_load_reads_normalized_transform(dist_init):
     assert transform.weight.partitions[0].data[0, 0].item() == 0.5
 
 
+def test_hadamard_transform_renormalized_after_reload(dist_init):
+    """A reloaded Hadamard transform is normalized again (#72241).
+
+    `scaled_data_ptrs` is keyed by storage address, which an in-place reload
+    reuses; unless it is cleared when a load pass starts, the reloaded matrix
+    keeps its unnormalized values.
+    """
+    # transform.linear is imported by compressed_tensors and imports it back
+    import vllm.model_executor.layers.quantization.compressed_tensors.compressed_tensors  # noqa: F401, E501
+    from vllm.model_executor.layers.quantization.compressed_tensors.transform.linear import (  # noqa: E501
+        CompressedTensorsLinearTransformMethod,
+    )
+    from vllm.model_executor.layers.quantization.compressed_tensors.transform.module import (  # noqa: E501
+        HadamardTransform,
+    )
+    from vllm.model_executor.model_loader.reload import (
+        finish_reload,
+        start_reload,
+    )
+    from vllm.model_executor.model_loader.reload.layerwise import (
+        record_metadata_for_reloading,
+    )
+    from vllm.model_executor.model_loader.utils import process_weights_after_loading
+    from vllm.model_executor.parameter import SharedWeightParameter
+
+    transform = HadamardTransform.__new__(HadamardTransform)
+    torch.nn.Module.__init__(transform)
+    transform.weight = SharedWeightParameter(weight_loader=default_weight_loader)
+    transform.weight.add_partition(0, object(), (4, 4))
+    transform.weight.partitions[0].data.fill_(1.0)
+
+    method = CompressedTensorsLinearTransformMethod.__new__(
+        CompressedTensorsLinearTransformMethod
+    )
+    method.quant_method = SimpleNamespace(process_weights_after_loading=lambda _: None)
+    linear = torch.nn.Module()
+    linear.quant_method = method
+    linear.transform = transform
+
+    model = torch.nn.Module()
+    model.kv_b_proj = linear
+    config = SimpleNamespace(
+        dtype=torch.float32,
+        quantization=None,
+        word_embeddings_untied_by_checkpoint=False,
+    )
+
+    process_weights_after_loading(model, config, torch.device("cpu"))
+    assert transform.weight.partitions[0].data[0, 0].item() == 0.5
+
+    # In-place reload: fresh unnormalized weights in the same storage.
+    transform.weight.partitions[0].data.fill_(1.0)
+    record_metadata_for_reloading(model)
+    start_reload(model)
+    # Layerwise reload runs the quant method's processing per layer.
+    method.process_weights_after_loading(linear)
+    assert transform.weight.partitions[0].data[0, 0].item() == 0.5
+    finish_reload(model, config, torch.device("cpu"))
+
+
 def _loaded_model() -> _TwoLayerModel:
     model = _TwoLayerModel()
     model.load_weights([("a.weight", _full(1.0)), ("b.weight", _full(2.0))])

@@ -147,6 +147,15 @@ def process_weights_after_loading(
     methods skip tensor transforms and must declare
     `supports_pre_processed_weights`, otherwise this raises `RuntimeError`.
     """
+    # Hadamard transforms merge 1/sqrt(N) into shared partitions once per
+    # load pass; forget earlier passes so reloaded weights, or a later model
+    # reusing the same storage, are normalized again.
+    from vllm.model_executor.layers.quantization.compressed_tensors.transform.module import (  # noqa: E501
+        HadamardTransform,
+    )
+
+    HadamardTransform.scaled_data_ptrs.clear()
+
     # Reclaim memory when an explicit lm_head has been
     # loaded, but it is identical to the input embeddings.
     from vllm.model_executor.layers.quantization.online.fp8 import OnlineLinearBase
